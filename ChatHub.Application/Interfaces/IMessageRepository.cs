@@ -1,4 +1,5 @@
-﻿using ChatHub.Domain.Entities;
+﻿using ChatHub.Application.Models;
+using ChatHub.Domain.Entities;
 using ChatHub.Domain.Enums;
 using System;
 using System.Collections.Generic;
@@ -15,6 +16,8 @@ namespace ChatHub.Application.Interfaces
         Task<Conversation?> FindConversationAsync(int contactId);
         Task<bool> MessageExistsAsync(int conversationId, string externalId);
         Task<Conversation?> GetConversationWithContactAsync(int conversationId);
+        Task<List<ConversationSummaryDto>> GetConversationsAsync();
+        Task<List<MessageDto>> GetMessagesAsync(int conversationId);
 
         Task SaveChangesAsync();
     }

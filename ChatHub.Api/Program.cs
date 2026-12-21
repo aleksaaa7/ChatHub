@@ -1,3 +1,5 @@
+using ChatHub.Api.Hubs;
+using ChatHub.Api.Realtime;
 using ChatHub.Application.Interfaces;
 using ChatHub.Application.Services;
 using ChatHub.Infrastructure.Channels.Instagram;
@@ -24,6 +26,8 @@ builder.Services.AddHttpClient<IChannelAdapter, WhatsAppAdapter>();
 builder.Services.AddHttpClient<IChannelAdapter, MessengerAdapter>();
 builder.Services.AddHttpClient<IChannelAdapter, InstagramAdapter>();
 builder.Services.AddHttpClient<IChannelAdapter, ViberAdapter>();
+builder.Services.AddSignalR();
+builder.Services.AddScoped<IRealtimeNotifier, SignalRNotifier>();
 
 var app = builder.Build();
 
@@ -34,9 +38,10 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-
 app.UseAuthorization();
-
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.MapControllers();
+app.MapHub<InboxHub>("/hubs/inbox");
 
 app.Run();

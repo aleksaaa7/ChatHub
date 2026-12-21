@@ -1,5 +1,5 @@
 @host = https://localhost:7116
-@secret = --------
+@secret = aleksacolovi123-456-789
 
 ### mora da prodje
 POST {{host}}/api/webhooks/telegram
@@ -86,10 +86,10 @@ Content-Type: application/json
         "contacts": [{ "wa_id": "381645278870", "profile": { "name": "Aleksa" } }],
         "messages": [{
           "from": "381645278870",
-          "id": "wamid.test4",
-          "timestamp": "1734550000",
+          "id": "wamid.test-2054",
+          "timestamp": "1797882840",
           "type": "text",
-          "text": { "body": "pozzz wocwocwoc" }
+          "text": { "body": "test browsweerrrr" }
         }]
       }
     }]

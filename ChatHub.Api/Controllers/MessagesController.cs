@@ -1,4 +1,5 @@
 ﻿using ChatHub.Api.Models;
+using ChatHub.Application.Interfaces;
 using ChatHub.Application.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -9,16 +10,25 @@ namespace ChatHub.Api.Controllers
     public class MessagesController : ControllerBase
     {
         private readonly MessageService _messageService;
+        private readonly IMessageRepository _repository;
 
-        public MessagesController(MessageService messageService)
+        public MessagesController(MessageService messageService, IMessageRepository repository)
         {
             _messageService = messageService;
+            _repository = repository;
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> GetAll(int conversationId)
+        {
+            var messages = await _repository.GetMessagesAsync(conversationId);
+            return Ok(messages);
         }
 
         [HttpPost]
         public async Task<IActionResult> Send(int conversationId, [FromBody] SendMessageRequest request)
         {
-            // prazna poruka se ne salje
+           
             if (string.IsNullOrWhiteSpace(request.Text))
             {
                 return BadRequest("Tekst poruke ne smije biti prazan.");
@@ -29,14 +39,14 @@ namespace ChatHub.Api.Controllers
                 await _messageService.SendReplyAsync(conversationId, request.Text);
                 return Ok();
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
-                // razgovor ne postoji
-                return NotFound();
+               
+                return NotFound(ex.Message);
             }
             catch (HttpRequestException ex)
             {
-
+                
                 return StatusCode(502, ex.Message);
             }
         }

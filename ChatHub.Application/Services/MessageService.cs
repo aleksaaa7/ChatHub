@@ -9,11 +9,14 @@ namespace ChatHub.Application.Services
     {
         private readonly IMessageRepository _repository;
         private readonly IEnumerable<IChannelAdapter> _adapters;
+        private readonly IRealtimeNotifier _notifier;
 
-        public MessageService(IMessageRepository repository, IEnumerable<IChannelAdapter> adapters)
+        public MessageService(IMessageRepository repository, IEnumerable<IChannelAdapter> adapters, IRealtimeNotifier notifier)
         {
             _repository = repository;
             _adapters = adapters;
+            _notifier = notifier;
+     
         }
 
         public async Task ProcessIncomingAsync(IncomingMessage incomingMessage)
@@ -69,6 +72,7 @@ namespace ChatHub.Application.Services
 
             await _repository.AddMessageAsync(message);
             await _repository.SaveChangesAsync();
+            await NotifyAsync(message, conversation, contact);
         }
 
         public async Task SendReplyAsync(int conversationId, string text)
@@ -98,6 +102,20 @@ namespace ChatHub.Application.Services
 
             await _repository.AddMessageAsync(message);
             await _repository.SaveChangesAsync();
+            await NotifyAsync(message, conversation, conversation.Contact); 
+        }
+        private async Task NotifyAsync(Message message, Conversation conversation, Contact contact) // pravi dtoo
+        {
+            await _notifier.MessageSavedAsync(new MessageDto
+            {
+                Id = message.Id,
+                ConversationId = conversation.Id,
+                ContactName = contact.Name,
+                ChannelType = contact.ChannelType,
+                Direction = message.Direction,
+                Text = message.Text,
+                SentAt = message.SentAt
+            });
         }
     }
 }
