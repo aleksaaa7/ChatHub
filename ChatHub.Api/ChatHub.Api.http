@@ -1,0 +1,125 @@
+@host = https://localhost:7116
+@secret = --------
+
+### mora da prodje
+POST {{host}}/api/webhooks/telegram
+Content-Type: application/json
+X-Telegram-Bot-Api-Secret-Token: {{secret}}
+
+{
+  "update_id": 2001,
+  "message": {
+    "message_id": 900,
+    "date": 1734550000,
+    "text": "test duplikata",
+    "from": { "id": 555, "first_name": "aleksaaa", "last_name": "aleksaaa" },
+    "chat": { "id": 555 }
+  }
+}
+
+###  ista poruka ne sme da prodje zbog istog id
+POST {{host}}/api/webhooks/telegram
+Content-Type: application/json
+X-Telegram-Bot-Api-Secret-Token: {{secret}}
+
+{
+  "update_id": 2001,
+  "message": {
+    "message_id": 900,
+    "date": 1734550000,
+    "text": "test duplikata",
+    "from": { "id": 555, "first_name": "aleksaaa", "last_name": "aleksaaa" },
+    "chat": { "id": 555 }
+  }
+}
+
+### 3) nova por novi message id mora proci
+POST {{host}}/api/webhooks/telegram
+Content-Type: application/json
+X-Telegram-Bot-Api-Secret-Token: {{secret}}
+
+{
+  "update_id": 2002,
+  "message": {
+    "message_id": 901,
+    "date": 1734550060,
+    "text": "nova poruka",
+    "from": { "id": 555, "first_name": "aleksaaa", "last_name": "aleksaaa" },
+    "chat": { "id": 555 }
+  }
+}
+
+### 4) bez secret mora nedozvoljeno
+POST {{host}}/api/webhooks/telegram
+Content-Type: application/json
+
+{
+  "update_id": 2003,
+  "message": {
+    "message_id": 902,
+    "date": 1734550120,
+    "text": "ne smije proci",
+    "from": { "id": 555, "first_name": "aleksaaa", "last_name": "aleksaaa" },
+    "chat": { "id": 555 }
+  }
+}
+### Odgovor u razgovor 1
+POST {{host}}/api/conversations/2/messages
+Content-Type: application/json
+
+{
+  "text": "Pzzzzzzzzz"
+}
+### WhatsApp test
+POST {{host}}/api/webhooks/whatsapp
+Content-Type: application/json
+
+{
+  "object": "whatsapp_business_account",
+  "entry": [{
+    "id": "1821689275551382",
+    "changes": [{
+      "field": "messages",
+      "value": {
+        "messaging_product": "whatsapp",
+        "metadata": { "phone_number_id": "1548222711702393" },
+        "contacts": [{ "wa_id": "381645278870", "profile": { "name": "Aleksa" } }],
+        "messages": [{
+          "from": "381645278870",
+          "id": "wamid.test4",
+          "timestamp": "1734550000",
+          "type": "text",
+          "text": { "body": "pozzz wocwocwoc" }
+        }]
+      }
+    }]
+  }]
+}
+### Odgovor na WhatsApp
+POST {{host}}/api/conversations/4/messages
+Content-Type: application/json
+
+{
+  "text": "chathub--->woc!"
+}
+
+### Odgovor na Messenger
+POST {{host}}/api/conversations/5/messages
+Content-Type: application/json
+
+{
+  "text": "pozzzz aleksaaaaaa"
+}
+### Odgovor na Instagram
+POST {{host}}/api/conversations/6/messages
+Content-Type: application/json
+
+{
+  "text": "desi colkeeeee"
+}
+### Viber test
+POST {{host}}/api/webhooks/viber
+Content-Type: application/json
+X-Viber-Content-Signature: cb3a030ad7022750f65695df1739dd4bae3e502776eac0393c4a4b5b3f01f263
+
+{"event":"message","timestamp":1734550000123,"message_token":5001,"sender":{"id":"viberUser1=","name":"colke vibr"},"message":{"type":"text","text":"sta ima"}}

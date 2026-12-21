@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/Solution Items/" />
+  <Project Path="ChatHub.Api/ChatHub.Api.csproj" Id="e829cc46-0d9a-48f5-9219-f888f646655a" />
+  <Project Path="ChatHub.Application/ChatHub.Application.csproj" Id="11de8056-dec7-4b43-bc3a-ee31cc364f24" />
+  <Project Path="ChatHub.Infrastructure/ChatHub.Infrastructure.csproj" Id="e260b444-35b0-4b12-87e7-023ec3916571" />
+  <Project Path="Domain/ChatHub.Domain.csproj" />
+</Solution>

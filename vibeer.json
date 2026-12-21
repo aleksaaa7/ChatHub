@@ -1,0 +1,13 @@
+{
+  "event": "message",
+  "timestamp": 1734550000123,
+  "message_token": 5001,
+  "sender": {
+    "id": "viberUser1=",
+    "name": "colke vibr"
+  },
+  "message": {
+    "type": "text",
+    "text": "sta ima"
+  }
+}
