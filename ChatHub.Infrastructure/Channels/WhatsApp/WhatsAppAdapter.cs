@@ -4,24 +4,22 @@ using System.Text.Json;
 using ChatHub.Application.Interfaces;
 using ChatHub.Application.Models;
 using ChatHub.Domain.Enums;
-using Microsoft.Extensions.Configuration;
 
 namespace ChatHub.Infrastructure.Channels.WhatsApp;
 
 public class WhatsAppAdapter : IChannelAdapter
 {
     private readonly HttpClient _httpClient;
-    private readonly IConfiguration _configuration;
+    private readonly IChannelSettings _settings;
 
-    public WhatsAppAdapter(HttpClient httpClient, IConfiguration configuration)
+    public WhatsAppAdapter(HttpClient httpClient, IChannelSettings settings)
     {
         _httpClient = httpClient;
-        _configuration = configuration;
+        _settings = settings;
     }
 
     public ChannelType ChannelType => ChannelType.WhatsApp;
 
-    
     public IReadOnlyList<IncomingMessage> ParseWebhook(string payload)
     {
         var webhook = JsonSerializer.Deserialize<WhatsAppWebhook>(payload);
@@ -39,12 +37,11 @@ public class WhatsAppAdapter : IChannelAdapter
                 var value = change.Value;
                 if (value is null)
                 {
-                    continue; 
+                    continue;
                 }
 
                 foreach (var message in value.Messages)
                 {
-                    
                     var contact = value.Contacts.FirstOrDefault(c => c.WaId == message.From);
 
                     result.Add(new IncomingMessage
@@ -64,12 +61,11 @@ public class WhatsAppAdapter : IChannelAdapter
         return result;
     }
 
-    
     public async Task SendMessageAsync(string recipientExternalId, string text)
     {
-        var token = _configuration["WhatsApp:AccessToken"];
-        var phoneNumberId = _configuration["WhatsApp:PhoneNumberId"];
-        var version = _configuration["WhatsApp:ApiVersion"];
+        var token = await _settings.GetRequiredAsync(ChannelType.WhatsApp, "AccessToken");
+        var phoneNumberId = await _settings.GetRequiredAsync(ChannelType.WhatsApp, "PhoneNumberId");
+        var version = await _settings.GetAsync(ChannelType.WhatsApp, "ApiVersion") ?? "v27.0";
 
         var url = $"https://graph.facebook.com/{version}/{phoneNumberId}/messages";
 
@@ -84,6 +80,11 @@ public class WhatsAppAdapter : IChannelAdapter
         });
 
         var response = await _httpClient.SendAsync(request);
-        response.EnsureSuccessStatusCode();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content.ReadAsStringAsync();
+            throw new HttpRequestException($"WhatsApp {(int)response.StatusCode}: {error}");
+        }
     }
 }

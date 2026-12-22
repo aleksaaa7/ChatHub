@@ -11,22 +11,22 @@ namespace ChatHub.Api.Controllers
     {
         private readonly IChannelAdapter _adapter;
         private readonly MessageService _messageService;
-        private readonly IConfiguration _configuration;
+        private readonly IChannelSettings _settings;
 
         public TelegramWebhookController(
             IEnumerable<IChannelAdapter> adapters, // mora preko IEnumerable da ne izbaci neki drugi channeltype
             MessageService messageService,
-            IConfiguration configuration)
+            IChannelSettings settings)
         {
             _adapter = adapters.First(a => a.ChannelType == ChannelType.Telegram);
             _messageService = messageService;
-            _configuration = configuration;
+            _settings = settings;
         }
 
         [HttpPost]
         public async Task<IActionResult> Receive()
         {
-            var expectedSecret = _configuration["Telegram:WebhookSecret"];
+            var expectedSecret = await _settings.GetAsync(ChannelType.Telegram, "WebhookSecret");
             var receivedSecret = Request.Headers["X-Telegram-Bot-Api-Secret-Token"].ToString();
 
             if (string.IsNullOrEmpty(expectedSecret) || receivedSecret != expectedSecret)

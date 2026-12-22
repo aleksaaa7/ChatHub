@@ -15,6 +15,7 @@ namespace ChatHub.Infrastructure.Data
 
         public DbSet<Contact> Contacts => Set<Contact>();
         public DbSet<Conversation> Conversations => Set<Conversation>();
+        public DbSet<ChannelConnection> ChannelConnections => Set<ChannelConnection>();
         public DbSet<Message> Messages => Set<Message>();
         protected override void OnModelCreating(ModelBuilder modelBuilder)
         {
@@ -25,6 +26,9 @@ namespace ChatHub.Infrastructure.Data
             modelBuilder.Entity<Conversation>()
                 .HasIndex(c => c.ContactId)
                 .IsUnique();
+            modelBuilder.Entity<ChannelConnection>()
+    .HasIndex(c => c.ChannelType)
+    .IsUnique();
         }
     }
 }

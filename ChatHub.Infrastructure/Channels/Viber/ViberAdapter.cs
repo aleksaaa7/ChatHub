@@ -3,19 +3,18 @@ using System.Text.Json;
 using ChatHub.Application.Interfaces;
 using ChatHub.Application.Models;
 using ChatHub.Domain.Enums;
-using Microsoft.Extensions.Configuration;
 
 namespace ChatHub.Infrastructure.Channels.Viber;
 
 public class ViberAdapter : IChannelAdapter
 {
     private readonly HttpClient _httpClient;
-    private readonly IConfiguration _configuration;
+    private readonly IChannelSettings _settings;
 
-    public ViberAdapter(HttpClient httpClient, IConfiguration configuration)
+    public ViberAdapter(HttpClient httpClient, IChannelSettings settings)
     {
         _httpClient = httpClient;
-        _configuration = configuration;
+        _settings = settings;
     }
 
     public ChannelType ChannelType => ChannelType.Viber;
@@ -48,8 +47,8 @@ public class ViberAdapter : IChannelAdapter
 
     public async Task SendMessageAsync(string recipientExternalId, string text)
     {
-        var token = _configuration["Viber:AuthToken"];
-        var botName = _configuration["Viber:BotName"] ?? "ChatHub";
+        var token = await _settings.GetRequiredAsync(ChannelType.Viber, "AuthToken");
+        var botName = await _settings.GetAsync(ChannelType.Viber, "BotName") ?? "ChatHub";
 
         using var request = new HttpRequestMessage(HttpMethod.Post, "https://chatapi.viber.com/pa/send_message");
         request.Headers.Add("X-Viber-Auth-Token", token);

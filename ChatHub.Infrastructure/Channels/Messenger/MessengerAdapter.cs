@@ -4,19 +4,18 @@ using System.Text.Json;
 using ChatHub.Application.Interfaces;
 using ChatHub.Application.Models;
 using ChatHub.Domain.Enums;
-using Microsoft.Extensions.Configuration;
 
 namespace ChatHub.Infrastructure.Channels.Messenger;
 
 public class MessengerAdapter : IChannelAdapter
 {
     private readonly HttpClient _httpClient;
-    private readonly IConfiguration _configuration;
+    private readonly IChannelSettings _settings;
 
-    public MessengerAdapter(HttpClient httpClient, IConfiguration configuration)
+    public MessengerAdapter(HttpClient httpClient, IChannelSettings settings)
     {
         _httpClient = httpClient;
-        _configuration = configuration;
+        _settings = settings;
     }
 
     public ChannelType ChannelType => ChannelType.Messenger;
@@ -37,7 +36,6 @@ public class MessengerAdapter : IChannelAdapter
         {
             foreach (var evt in entry.Messaging)
             {
-               
                 if (evt.Message is null || evt.Message.IsEcho || evt.Sender is null)
                 {
                     continue;
@@ -47,7 +45,7 @@ public class MessengerAdapter : IChannelAdapter
                 {
                     ChannelType = ChannelType.Messenger,
                     SenderExternalId = evt.Sender.Id,
-                    SenderName = null, 
+                    SenderName = null,
                     ExternalMessageId = evt.Message.Mid,
                     MessageType = evt.Message.Text is null ? MessageType.Other : MessageType.Text,
                     Text = evt.Message.Text,
@@ -61,9 +59,9 @@ public class MessengerAdapter : IChannelAdapter
 
     public async Task SendMessageAsync(string recipientExternalId, string text)
     {
-        var token = _configuration["Messenger:PageAccessToken"];
-        var pageId = _configuration["Messenger:PageId"];
-        var version = _configuration["Messenger:ApiVersion"];
+        var token = await _settings.GetRequiredAsync(ChannelType.Messenger, "PageAccessToken");
+        var pageId = await _settings.GetRequiredAsync(ChannelType.Messenger, "PageId");
+        var version = await _settings.GetAsync(ChannelType.Messenger, "ApiVersion") ?? "v27.0";
 
         var url = $"https://graph.facebook.com/{version}/{pageId}/messages";
 
@@ -77,6 +75,11 @@ public class MessengerAdapter : IChannelAdapter
         });
 
         var response = await _httpClient.SendAsync(request);
-        response.EnsureSuccessStatusCode();
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content.ReadAsStringAsync();
+            throw new HttpRequestException($"Messenger {(int)response.StatusCode}: {error}");
+        }
     }
 }

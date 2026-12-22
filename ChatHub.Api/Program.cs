@@ -7,9 +7,12 @@ using ChatHub.Infrastructure.Channels.Messenger;
 using ChatHub.Infrastructure.Channels.Telegram;
 using ChatHub.Infrastructure.Channels.Viber;
 using ChatHub.Infrastructure.Channels.WhatsApp;
+using ChatHub.Infrastructure.Connections;
 using ChatHub.Infrastructure.Data;
 using ChatHub.Infrastructure.Repositories;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
+
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
@@ -28,7 +31,11 @@ builder.Services.AddHttpClient<IChannelAdapter, InstagramAdapter>();
 builder.Services.AddHttpClient<IChannelAdapter, ViberAdapter>();
 builder.Services.AddSignalR();
 builder.Services.AddScoped<IRealtimeNotifier, SignalRNotifier>();
+builder.Services.AddScoped<IChannelSettings, ChannelSettings>();
+builder.Services.AddDataProtection()
+    .SetApplicationName("ChatHub");
 
+builder.Services.AddScoped<IChannelConnectionStore, ChannelConnectionStore>();
 var app = builder.Build();
 
 

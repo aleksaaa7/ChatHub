@@ -13,16 +13,16 @@ namespace ChatHub.Api.Controllers
     {
         private readonly IChannelAdapter _adapter;
         private readonly MessageService _messageService;
-        private readonly IConfiguration _configuration;
+        private readonly IChannelSettings _settings;
 
         public ViberWebhookController(
             IEnumerable<IChannelAdapter> adapters,
             MessageService messageService,
-            IConfiguration configuration)
+            IChannelSettings settings)
         {
             _adapter = adapters.First(a => a.ChannelType == ChannelType.Viber);
             _messageService = messageService;
-            _configuration = configuration;
+            _settings = settings;
         }
 
         [HttpPost]
@@ -31,7 +31,7 @@ namespace ChatHub.Api.Controllers
             using var reader = new StreamReader(Request.Body);
             var payload = await reader.ReadToEndAsync();
 
-            var token = _configuration["Viber:AuthToken"];
+            var token = await _settings.GetAsync(ChannelType.Viber, "AuthToken");
             var receivedSignature = Request.Headers["X-Viber-Content-Signature"].ToString();
 
             if (string.IsNullOrEmpty(token) || !IsValidSignature(payload, receivedSignature, token))
@@ -56,7 +56,7 @@ namespace ChatHub.Api.Controllers
 
             var hash = HMACSHA256.HashData(key, body);
             var expectedSignature = Convert.ToHexString(hash).ToLowerInvariant();
-            Console.WriteLine($"VIBER expected={expectedSignature} received={receivedSignature} length={payload.Length}");
+
             return CryptographicOperations.FixedTimeEquals(
                 Encoding.UTF8.GetBytes(expectedSignature),
                 Encoding.UTF8.GetBytes(receivedSignature.ToLowerInvariant()));

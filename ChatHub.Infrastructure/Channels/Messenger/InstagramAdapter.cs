@@ -5,24 +5,22 @@ using ChatHub.Application.Interfaces;
 using ChatHub.Application.Models;
 using ChatHub.Domain.Enums;
 using ChatHub.Infrastructure.Channels.Messenger;
-using Microsoft.Extensions.Configuration;
 
 namespace ChatHub.Infrastructure.Channels.Instagram;
 
 public class InstagramAdapter : IChannelAdapter
 {
     private readonly HttpClient _httpClient;
-    private readonly IConfiguration _configuration;
+    private readonly IChannelSettings _settings;
 
-    public InstagramAdapter(HttpClient httpClient, IConfiguration configuration)
+    public InstagramAdapter(HttpClient httpClient, IChannelSettings settings)
     {
         _httpClient = httpClient;
-        _configuration = configuration;
+        _settings = settings;
     }
 
     public ChannelType ChannelType => ChannelType.Instagram;
 
-   
     public IReadOnlyList<IncomingMessage> ParseWebhook(string payload)
     {
         var webhook = JsonSerializer.Deserialize<MessengerWebhook>(payload);
@@ -37,7 +35,6 @@ public class InstagramAdapter : IChannelAdapter
         {
             foreach (var evt in entry.Messaging)
             {
-               
                 if (evt.Message is null || evt.Message.IsEcho || evt.Sender is null)
                 {
                     continue;
@@ -47,7 +44,7 @@ public class InstagramAdapter : IChannelAdapter
                 {
                     ChannelType = ChannelType.Instagram,
                     SenderExternalId = evt.Sender.Id,
-                    SenderName = null, 
+                    SenderName = null,
                     ExternalMessageId = evt.Message.Mid,
                     MessageType = evt.Message.Text is null ? MessageType.Other : MessageType.Text,
                     Text = evt.Message.Text,
@@ -61,9 +58,9 @@ public class InstagramAdapter : IChannelAdapter
 
     public async Task SendMessageAsync(string recipientExternalId, string text)
     {
-        var token = _configuration["Instagram:AccessToken"];
-        var accountId = _configuration["Instagram:AccountId"];
-        var version = _configuration["Instagram:ApiVersion"];
+        var token = await _settings.GetRequiredAsync(ChannelType.Instagram, "AccessToken");
+        var accountId = await _settings.GetRequiredAsync(ChannelType.Instagram, "AccountId");
+        var version = await _settings.GetAsync(ChannelType.Instagram, "ApiVersion") ?? "v27.0";
 
         var url = $"https://graph.facebook.com/{version}/{accountId}/messages";
 

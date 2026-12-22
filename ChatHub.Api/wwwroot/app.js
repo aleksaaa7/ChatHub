@@ -1,9 +1,7 @@
 ﻿let currentConversationId = null;
 
-// Nazivi kanala, po redoslijedu ChannelType enuma (stiže kao broj)
 const channelNames = ["WhatsApp", "Messenger", "Telegram", "Discord", "Viber", "Instagram"];
 
-// Elementi stranice koje često koristimo
 const conversationsList = document.getElementById("conversations");
 const messagesBox = document.getElementById("messages");
 const chatTitle = document.getElementById("chat-title");
@@ -11,16 +9,19 @@ const replyForm = document.getElementById("reply-form");
 const replyText = document.getElementById("reply-text");
 const replyButton = replyForm.querySelector("button");
 
-// Pretvara datum iz JSON-a u kratko vrijeme, npr. "18:47"
+
 function formatTime(dateString) {
     return new Date(dateString).toLocaleTimeString("sr-RS", { hour: "2-digit", minute: "2-digit" });
 }
 
 
-// ===== Lista razgovora (lijevo) =====
-
 async function loadConversations() {
     const response = await fetch("/api/conversations");
+    if (!response.ok) {
+        console.error("Ne mogu ucitati razgovore:", response.status);
+        return;
+    }
+
     const conversations = await response.json();
 
     conversationsList.innerHTML = "";
@@ -31,7 +32,6 @@ async function loadConversations() {
             li.classList.add("active");
         }
 
-        // gornji red: oznaka kanala + ime, desno vrijeme
         const top = document.createElement("div");
         top.className = "conv-top";
 
@@ -50,7 +50,6 @@ async function loadConversations() {
 
         top.append(name, time);
 
-        // donji red: zadnja poruka
         const last = document.createElement("div");
         last.className = "conv-last";
         last.textContent = conv.lastMessageText ?? "(nije tekstualna poruka)";
@@ -63,8 +62,6 @@ async function loadConversations() {
 }
 
 
-// ===== Otvoreni razgovor (desno) =====
-
 async function openConversation(conv) {
     currentConversationId = conv.id;
     chatTitle.textContent = `${conv.contactName} · ${channelNames[conv.channelType] ?? ""}`;
@@ -72,16 +69,29 @@ async function openConversation(conv) {
     replyText.disabled = false;
     replyButton.disabled = false;
 
-    const response = await fetch(`/api/conversations/${conv.id}/messages`);
+    await loadMessages();
+    await loadConversations(); // refreshh listu da se označi aktivni razgovor
+}
+
+async function loadMessages() {
+    if (currentConversationId === null) {
+        return;
+    }
+
+    const response = await fetch(`/api/conversations/${currentConversationId}/messages`);
+    if (!response.ok) {
+        console.error("Ne mogu učitati poruke:", response.status);
+        return;
+    }
+
     const messages = await response.json();
 
     messagesBox.innerHTML = "";
     for (const message of messages) {
         appendMessage(message);
     }
-
-    await loadConversations(); // osvježi listu da se oznaci aktivni razgovor
 }
+
 
 function appendMessage(message) {
     const div = document.createElement("div");
@@ -101,10 +111,8 @@ function appendMessage(message) {
 }
 
 
-// ===== Slanje odgovora =====
-
 replyForm.addEventListener("submit", async (event) => {
-    event.preventDefault(); // ne osvježavaj stranicu
+    event.preventDefault();
 
     const text = replyText.value.trim();
     if (!text || currentConversationId === null) {
@@ -113,25 +121,27 @@ replyForm.addEventListener("submit", async (event) => {
 
     replyButton.disabled = true;
 
-    const response = await fetch(`/api/conversations/${currentConversationId}/messages`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: text })
-    });
+    try {
+        const response = await fetch(`/api/conversations/${currentConversationId}/messages`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ text: text })
+        });
 
-    replyButton.disabled = false;
-
-    if (response.ok) {
-        replyText.value = "";
-        // poruku ne dodajemo ovdje: stici ce preko SignalR-a kao i sve ostale
-    } else {
-        const error = await response.text();
-        alert(`Slanje nije uspjelo: ${error}`);
+        if (response.ok) {
+            replyText.value = "";
+           
+        } else {
+            const error = await response.text();
+            alert(`Slanje nije uspjelo: ${error}`);
+        }
+    } catch {
+        alert("Server nije dostupan. Provjeri da li aplikacija radi.");
+    } finally {
+        replyButton.disabled = false;
     }
 });
 
-
-// ===== SignalR: nove poruke u realnom vremenu =====
 
 const connection = new signalR.HubConnectionBuilder()
     .withUrl("/hubs/inbox")
@@ -139,7 +149,6 @@ const connection = new signalR.HubConnectionBuilder()
     .build();
 
 connection.on("MessageReceived", async (message) => {
-    // ako je poruka iz otvorenog razgovora, odmah je prikazi
     if (message.conversationId === currentConversationId) {
         appendMessage(message);
     }
@@ -147,10 +156,31 @@ connection.on("MessageReceived", async (message) => {
     await loadConversations();
 });
 
+connection.onreconnecting(() => {
+    console.warn("SignalR: veza prekinuta, pokušavam ponovo...");
+});
 
-async function start() {
+connection.onreconnected(async () => {
+    console.info("SignalR: ponovo spojeno.");
     await loadConversations();
-    await connection.start();
+    await loadMessages();
+});
+
+connection.onclose(() => {
+    console.warn("SignalR: veza zatvorena, novi pokušaj za 5 s.");
+    setTimeout(startConnection, 5000);
+});
+
+async function startConnection() {
+    try {
+        await connection.start();
+        console.info("SignalR: spojeno.");
+        await loadConversations();
+        await loadMessages();
+    } catch (err) {
+        console.warn("SignalR: spajanje nije uspjelo, novi pokušaj za 5 s.", err);
+        setTimeout(startConnection, 5000);
+    }
 }
 
-start();
+startConnection();

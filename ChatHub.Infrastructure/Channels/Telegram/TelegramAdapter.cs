@@ -3,24 +3,22 @@ using System.Text.Json;
 using ChatHub.Application.Interfaces;
 using ChatHub.Application.Models;
 using ChatHub.Domain.Enums;
-using Microsoft.Extensions.Configuration;
 
 namespace ChatHub.Infrastructure.Channels.Telegram;
 
-public class TelegramAdapter : IChannelAdapter
+public class TelegramAdapter : IChannelAdapter, IWebhookRegistrar
 {
     private readonly HttpClient _httpClient;
-    private readonly IConfiguration _configuration;
+    private readonly IChannelSettings _settings;
 
-    public TelegramAdapter(HttpClient httpClient, IConfiguration configuration)
+    public TelegramAdapter(HttpClient httpClient, IChannelSettings settings)
     {
         _httpClient = httpClient;
-        _configuration = configuration;
+        _settings = settings;
     }
 
     public ChannelType ChannelType => ChannelType.Telegram;
 
-   
     public IReadOnlyList<IncomingMessage> ParseWebhook(string payload)
     {
         var update = JsonSerializer.Deserialize<TelegramUpdate>(payload); // pretvara json u nas format
@@ -52,7 +50,7 @@ public class TelegramAdapter : IChannelAdapter
 
     public async Task SendMessageAsync(string recipientExternalId, string text)
     {
-        var token = _configuration["Telegram:BotToken"];
+        var token = await _settings.GetRequiredAsync(ChannelType.Telegram, "BotToken");
         var url = $"https://api.telegram.org/bot{token}/sendMessage";
 
         var response = await _httpClient.PostAsJsonAsync(url, new
@@ -61,6 +59,25 @@ public class TelegramAdapter : IChannelAdapter
             text = text
         });
 
-        response.EnsureSuccessStatusCode();
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content.ReadAsStringAsync();
+            throw new HttpRequestException($"Telegram {(int)response.StatusCode}: {error}");
+        }
+    }
+    public async Task RegisterWebhookAsync(string webhookUrl, IReadOnlyDictionary<string, string> settings)
+    {
+        var token = settings["BotToken"];
+        settings.TryGetValue("WebhookSecret", out var secret);
+
+        var response = await _httpClient.PostAsJsonAsync(
+            $"https://api.telegram.org/bot{token}/setWebhook",
+            new { url = webhookUrl, secret_token = secret });
+
+        if (!response.IsSuccessStatusCode)
+        {
+            var error = await response.Content.ReadAsStringAsync();
+            throw new HttpRequestException($"Telegram setWebhook {(int)response.StatusCode}: {error}");
+        }
     }
 }

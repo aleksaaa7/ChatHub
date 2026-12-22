@@ -5,11 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>ChatHub</title>
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="connections.css" />
 </head>
 <body>
     <div class="app">
         <aside class="sidebar">
             <h1>ChatHub</h1>
+            <button id="connections-btn" class="conn-open" type="button">⚙ Kanali</button>
             <ul id="conversations"></ul>
         </aside>
 
@@ -17,7 +19,7 @@
             <header id="chat-title">Izaberi razgovor</header>
             <div id="messages"></div>
             <form id="reply-form">
-                <input id="reply-text" type="text" placeholder="Napiši odgovor..." autocomplete="off" disabled />
+                <input id="reply-text" type="text" placeholder="Napisi odgovor..." autocomplete="off" disabled />
                 <button type="submit" disabled>Pošalji</button>
             </form>
         </main>
@@ -25,5 +27,6 @@
 
     <script src="https://cdn.jsdelivr.net/npm/@microsoft/signalr@8.0.7/dist/browser/signalr.min.js"></script>
     <script src="app.js"></script>
+    <script src="connections.js"></script>
 </body>
 </html>

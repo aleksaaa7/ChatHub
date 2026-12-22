@@ -11,26 +11,25 @@ namespace ChatHub.Api.Controllers
     {
         private readonly IChannelAdapter _adapter;
         private readonly MessageService _messageService;
-        private readonly IConfiguration _configuration;
+        private readonly IChannelSettings _settings;
 
         public InstagramWebhookController(
             IEnumerable<IChannelAdapter> adapters,
             MessageService messageService,
-            IConfiguration configuration)
+            IChannelSettings settings)
         {
             _adapter = adapters.First(a => a.ChannelType == ChannelType.Instagram);
             _messageService = messageService;
-            _configuration = configuration;
+            _settings = settings;
         }
 
-
         [HttpGet]
-        public IActionResult Verify(
+        public async Task<IActionResult> Verify(
             [FromQuery(Name = "hub.mode")] string? mode,
             [FromQuery(Name = "hub.verify_token")] string? verifyToken,
             [FromQuery(Name = "hub.challenge")] string? challenge)
         {
-            var expectedToken = _configuration["Instagram:VerifyToken"];
+            var expectedToken = await _settings.GetAsync(ChannelType.Instagram, "VerifyToken");
 
             if (mode == "subscribe"
                 && !string.IsNullOrEmpty(expectedToken)
@@ -39,7 +38,7 @@ namespace ChatHub.Api.Controllers
                 return Content(challenge ?? string.Empty, "text/plain");
             }
 
-            return Forbid();
+            return StatusCode(StatusCodes.Status403Forbidden);
         }
 
         [HttpPost]

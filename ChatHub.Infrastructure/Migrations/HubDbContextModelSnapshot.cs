@@ -16,7 +16,7 @@ partial class HubDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219115602_init";
+    public override string LastMigrationId => "20261222172242_final";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -26,6 +26,32 @@ partial class HubDbContextModelSnapshot : ModelSnapshot
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
+
+        modelBuilder.Entity("ChatHub.Domain.Entities.ChannelConnection", b =>
+            {
+                var id = b.Property<int>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<int>("ChannelType")
+                    .HasColumnType("integer");
+
+                b.Property<string>("EncryptedSettings")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTime>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.HasIndex("ChannelType")
+                    .IsUnique();
+
+                b.ToTable("ChannelConnections");
+            });
 
         modelBuilder.Entity("ChatHub.Domain.Entities.Contact", b =>
             {
