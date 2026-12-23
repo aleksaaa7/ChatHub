@@ -7,7 +7,7 @@ namespace ChatHub.Domain.Enums
     public enum MessageType
     {
         Text,
-        Audio,
+        Audio, // sad samo text
         Photo,
         Other
 

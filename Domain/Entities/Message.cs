@@ -14,7 +14,7 @@ namespace ChatHub.Domain.Entities
         public string? ExternalId { get; set; }
         public MessageType Type { get; set; }
         public string? Text { get; set; }
-        public string? MediaPath { get; set; }
+        public string? MediaPath { get; set; } // u buducnosti za media
         public DateTime SentAt { get; set; }
 
     }

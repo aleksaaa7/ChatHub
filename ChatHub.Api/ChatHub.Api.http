@@ -123,3 +123,28 @@ Content-Type: application/json
 X-Viber-Content-Signature: cb3a030ad7022750f65695df1739dd4bae3e502776eac0393c4a4b5b3f01f263
 
 {"event":"message","timestamp":1734550000123,"message_token":5001,"sender":{"id":"viberUser1=","name":"colke vibr"},"message":{"type":"text","text":"sta ima"}}
+
+### WhatsApp: simulirana dolazna poruka
+POST https://localhost:7116/api/webhooks/whatsapp
+Content-Type: application/json
+
+{
+  "object": "whatsapp_business_account",
+  "entry": [{
+    "id": "1821689275551382",
+    "changes": [{
+      "field": "messages",
+      "value": {
+        "messaging_product": "whatsapp",
+        "contacts": [{ "profile": { "name": "Aleksa" }, "wa_id": "381645278870" }],
+        "messages": [{
+          "from": "381645278870",
+          "id": "wamid.test-002",
+          "timestamp": "1798039500",
+          "type": "text",
+          "text": { "body": "desiiiii bre" }
+        }]
+      }
+    }]
+  }]
+}
