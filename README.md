@@ -1,161 +1,117 @@
 # ChatHub
 
-**ChatHub** is a unified inbox: messages from several messaging platforms arrive in one place, and you can reply to them from a single web interface, in real time.
+A unified inbox for messaging apps. Messages from Telegram, WhatsApp, Messenger, Instagram and Viber land in one web app, and you can reply from there. Replies go back through the same channel they came from.
 
-Built with **.NET 11 (ASP.NET Core Web API)**, **PostgreSQL**, **EF Core** and **SignalR**, following **Clean Architecture**.
+I built this as a hometask. Backend is ASP.NET Core Web API on .NET 11, with PostgreSQL (EF Core) for storage and SignalR for real-time updates in the browser.
 
----
+## What it does
 
-## Features
-
-- One inbox for **Telegram, WhatsApp, Messenger, Instagram and Viber**
-- **Real-time** updates (SignalR): new messages appear instantly, without refreshing
-- **Reply** to any conversation from the web UI; the message goes out through the original channel
-- **Connect channels from the UI** (⚙ Kanali): tokens are entered in the browser and stored **encrypted** in the database, with no backend changes or restarts
-- **Automatic Telegram webhook registration** when a bot token is saved (the token is validated before it is stored)
-- **Webhook verification** for every channel (secret token, verify token, HMAC signature)
-- **Duplicate protection**: the same incoming message is never stored twice
+- Shows conversations from all five channels in one list, newest first
+- New messages show up live, no page refresh needed
+- You can reply from the web UI and the message is sent through the original platform
+- Channels can be connected from the UI (the "Kanali" button). Tokens are stored encrypted in the database, so there's no need to touch the backend config
+- When you save a Telegram bot token, the app registers the webhook by itself. If the token is wrong, Telegram rejects it and nothing gets saved
+- Every webhook endpoint checks that the request really comes from the platform
+- The same message is never stored twice (platforms sometimes resend webhooks)
 
 ## Channel status
 
-| Channel | Receive | Send | Notes |
+Not everything can be tested end to end without publishing the Meta app or getting a Viber bot approved, so here's where each channel stands:
+
+| Channel | Receiving | Sending | Notes |
 |---|---|---|---|
-| Telegram | ✅ | ✅ | Bot API, works for any user who writes to the bot |
-| Messenger | ✅ | ✅ | Facebook Page; while the Meta app is in development mode, only app roles/testers can write |
-| Instagram | ✅ | ✅ | Instagram professional account; testers only until App Review |
-| WhatsApp | ⚠️ | ✅ | Cloud API. Real incoming webhooks are delivered only after the Meta app is published; receiving was verified with simulated webhook payloads |
-| Viber | ✅ | ⏳ | Receiving verified with signed (HMAC-SHA256) simulated callbacks; sending requires an approved Viber bot |
+| Telegram | works | works | Bot API |
+| Messenger | works | works | Facebook Page. While the Meta app is in dev mode only testers can write to it |
+| Instagram | works | works | Professional account, testers only until App Review |
+| WhatsApp | simulated | works | Meta doesn't deliver real webhooks to unpublished apps, so I tested receiving with webhook payloads in the same format Meta sends |
+| Viber | simulated | needs approved bot | Receiving tested with signed (HMAC-SHA256) callbacks. Viber only allows approved commercial bots to send |
 
-> Personal accounts cannot be connected through official APIs, so ChatHub works with **business accounts and bots**, which is how such tools work in practice.
+Personal accounts can't be connected through the official APIs, so the app works with business accounts and bots.
 
----
+## How it's structured
 
-## Architecture
-
-```
-ChatHub.Domain          Entities (Contact, Conversation, Message, ChannelConnection), enums
-       ▲
-ChatHub.Application     Interfaces (IChannelAdapter, IMessageRepository, IChannelSettings, ...),
-       ▲                DTOs, MessageService (business logic)
-       │
-ChatHub.Infrastructure  EF Core (HubDbContext, migrations), repositories,
-       ▲                channel adapters (Telegram, WhatsApp, Messenger, Instagram, Viber),
-       │                encrypted channel settings
-       │
-ChatHub.Api             Controllers (webhooks, conversations, messages, connections),
-                        SignalR hub, DI setup, static web client (wwwroot)
-```
-
-Dependencies point **inwards**: Domain knows nothing about the other layers, and Application only defines interfaces that Infrastructure implements.
-
-### Incoming message flow
+The solution follows Clean Architecture, split into four projects:
 
 ```
-Platform ──webhook──► WebhookController ──► IChannelAdapter.ParseWebhook()
-                                               │  (platform JSON → IncomingMessage)
-                                               ▼
-                                         MessageService.ProcessIncomingAsync()
-                                               │  find/create Contact + Conversation,
-                                               │  skip duplicates, save Message
-                                               ▼
-                                         PostgreSQL ──► SignalR ──► Web UI
+ChatHub.Domain          entities (Contact, Conversation, Message, ChannelConnection), enums
+ChatHub.Application     interfaces, DTOs, MessageService
+ChatHub.Infrastructure  EF Core, repository, channel adapters, encrypted settings
+ChatHub.Api             controllers, SignalR hub, DI setup, web client (wwwroot)
 ```
 
-### Outgoing message flow
+Dependencies only point inwards. Domain doesn't know about the database or HTTP, and Application only defines interfaces that the outer layers implement.
+
+The main idea is that every platform has its own adapter (`IChannelAdapter`) with two methods: `ParseWebhook` turns the platform's JSON into a common `IncomingMessage`, and `SendMessageAsync` calls the platform's API. `MessageService` doesn't know anything about Telegram or Meta. Adding a new channel means writing one adapter and one webhook controller.
+
+A message coming in goes like this:
 
 ```
-Web UI ──POST──► MessagesController ──► MessageService.SendReplyAsync()
-                                           │  pick adapter by channel type
-                                           ▼
-                                     IChannelAdapter.SendMessageAsync() ──► Platform API
-                                           │
-                                           ▼
-                                     save outgoing Message ──► SignalR ──► Web UI
+platform → webhook controller (checks the request) → adapter (parses JSON)
+         → MessageService (finds or creates contact + conversation, skips duplicates, saves)
+         → SignalR → browser
 ```
 
-### Key design decisions
+And a reply going out:
 
-- **Adapter pattern:** every platform implements `IChannelAdapter` (`ParseWebhook` + `SendMessageAsync`). Adding a new channel means adding one adapter and one webhook controller; `MessageService` does not change.
-- **Repository pattern:** `MessageService` depends on `IMessageRepository`, not on EF Core.
-- **`IChannelSettings` with fallback:** adapters read their settings from the database (entered through the UI); if a channel is not connected there, they fall back to configuration (User Secrets). Adapters do not know where the values come from.
-- **`IWebhookRegistrar` (optional interface):** only adapters that can register their own webhook (Telegram) implement it; the controller checks `adapter is IWebhookRegistrar`.
-- **`IRealtimeNotifier`:** the Application layer notifies clients through an interface; the SignalR implementation lives in the Api layer.
-- **Shared Meta logic:** Messenger and Instagram use the same webhook format, so Instagram reuses the Messenger models.
+```
+browser → MessagesController → MessageService (picks the adapter by channel)
+        → adapter (calls the platform API) → saved only if sending worked → SignalR
+```
 
----
+A few other decisions worth mentioning:
+
+- Adapters read tokens through `IChannelSettings`, which checks the database first and falls back to User Secrets. The adapters don't care where the value comes from, and a new token from the UI works on the next message without a restart.
+- `IWebhookRegistrar` is a separate, optional interface. Only Telegram implements it, because Meta webhooks have to be set up in the dashboard.
+- `MessageService` notifies the browser through `IRealtimeNotifier`. The SignalR implementation lives in the Api project, so Application has no dependency on it.
+- Instagram sends the same webhook format as Messenger, so it reuses the Messenger models.
 
 ## Security
 
-- **No secrets in the repository:** local configuration uses .NET **User Secrets**.
-- **Channel tokens entered in the UI are encrypted** with ASP.NET Core **Data Protection** before they are written to the database. The API never returns tokens to the browser.
-- **Webhook verification:**
-  - Telegram: `X-Telegram-Bot-Api-Secret-Token` header
-  - Meta (WhatsApp, Messenger, Instagram): `hub.verify_token` handshake
-  - Viber: `X-Viber-Content-Signature` HMAC-SHA256, compared in constant time (`CryptographicOperations.FixedTimeEquals`)
-- **Connections API is local-only:** requests that come through the public tunnel (they carry `X-Forwarded-For`) get `403`, so nobody outside can change the tokens.
-- **XSS protection:** the web client renders all message content with `textContent`, never `innerHTML`.
+- No secrets in the repo, everything local is in User Secrets
+- Tokens saved from the UI are encrypted with ASP.NET Core Data Protection. The API never sends them back to the browser
+- Webhook checks: Telegram secret header, Meta verify token handshake, Viber HMAC-SHA256 signature (compared with `CryptographicOperations.FixedTimeEquals`)
+- The connections API only accepts local requests. Anything coming through the ngrok tunnel has `X-Forwarded-For` and gets a 403
+- The web client renders messages with `textContent`, not `innerHTML`
 
----
+## Running it locally
 
-## Tech stack
-
-| | |
-|---|---|
-| Backend | .NET 11, ASP.NET Core Web API |
-| Database | PostgreSQL, Entity Framework Core (Npgsql) |
-| Real-time | SignalR |
-| Encryption | ASP.NET Core Data Protection |
-| Frontend | HTML, CSS, vanilla JavaScript (served from `wwwroot`) |
-| Tunnel (dev) | ngrok |
-
----
-
-## Getting started
-
-### Prerequisites
-
-- [.NET 11 SDK](https://dotnet.microsoft.com/download)
-- [PostgreSQL](https://www.postgresql.org/download/)
-- [ngrok](https://ngrok.com/) (the platforms need a public HTTPS URL to deliver webhooks)
-
-### 1. Clone
+You'll need the .NET 11 SDK, PostgreSQL and ngrok (the platforms need a public HTTPS URL to send webhooks to).
 
 ```bash
 git clone https://github.com/aleksaaa7/ChatHub.git
 cd ChatHub
 ```
 
-### 2. Database connection (User Secrets)
+Set the connection string:
 
 ```bash
 cd ChatHub.Api
 dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=chathub;Username=postgres;Password=YOUR_PASSWORD"
+cd ..
 ```
 
-### 3. Create the database
+Create the database:
 
 ```bash
 dotnet ef database update --project ChatHub.Infrastructure --startup-project ChatHub.Api
 ```
 
-(Visual Studio: Package Manager Console, Default project `ChatHub.Infrastructure`, then `Update-Database`.)
+In Visual Studio you can also do this from the Package Manager Console: set the default project to `ChatHub.Infrastructure` and run `Update-Database`.
 
-### 4. Run
+Run the app:
 
 ```bash
 dotnet dev-certs https --trust
 dotnet run --project ChatHub.Api --launch-profile https
 ```
 
-Open **https://localhost:7116**.
-
-### 5. Public URL for webhooks
+It runs on https://localhost:7116. Then start the tunnel:
 
 ```bash
 ngrok http https://localhost:7116
 ```
 
-Put the ngrok address in `ChatHub.Api/appsettings.json`:
+and put the ngrok address in `ChatHub.Api/appsettings.json`:
 
 ```json
 "App": {
@@ -163,15 +119,15 @@ Put the ngrok address in `ChatHub.Api/appsettings.json`:
 }
 ```
 
-### 6. Connect channels
+### Connecting channels
 
-Click **⚙ Kanali** in the web UI. Each channel shows its webhook URL (with a copy button) and the fields it needs.
+Open the "Kanali" tab in the app. Each channel shows the fields it needs and its webhook URL.
 
-- **Telegram:** create a bot with [@BotFather](https://t.me/BotFather) and paste the bot token. The webhook secret is generated and the webhook is registered automatically.
-- **WhatsApp / Messenger / Instagram:** enter the tokens and IDs from your Meta app, then set the same webhook URL and verify token in the Meta App Dashboard and subscribe to the `messages` field.
-- **Viber:** enter the bot auth token.
+- Telegram: create a bot with @BotFather and paste the token. The webhook is set up automatically.
+- WhatsApp, Messenger, Instagram: fill in the tokens and IDs from your Meta app, then put the same webhook URL and verify token in the Meta dashboard and subscribe to `messages`.
+- Viber: paste the bot auth token.
 
-Alternatively, channels can be configured with User Secrets (used as a fallback):
+You can also configure channels through User Secrets instead. The app uses them when a channel isn't connected from the UI:
 
 ```json
 {
@@ -183,39 +139,34 @@ Alternatively, channels can be configured with User Secrets (used as a fallback)
 }
 ```
 
----
-
 ## API
 
-| Method | Endpoint | Description |
+| Method | Endpoint | |
 |---|---|---|
-| GET | `/api/conversations` | All conversations, newest first |
-| GET | `/api/conversations/{id}/messages` | Messages of one conversation |
-| POST | `/api/conversations/{id}/messages` | Send a reply `{ "text": "..." }` |
-| GET | `/api/connections` | Status of every channel (never returns tokens) |
-| PUT | `/api/connections/{channel}` | Save channel settings (empty fields keep existing values) |
-| DELETE | `/api/connections/{channel}` | Remove a channel from the database (falls back to configuration) |
-| GET/POST | `/api/webhooks/{telegram,whatsapp,messenger,instagram,viber}` | Webhook endpoints called by the platforms |
-| WS | `/hubs/inbox` | SignalR hub, event `MessageReceived` |
-
----
+| GET | `/api/conversations` | list of conversations |
+| GET | `/api/conversations/{id}/messages` | messages in a conversation |
+| POST | `/api/conversations/{id}/messages` | send a reply, body `{ "text": "..." }` |
+| GET | `/api/connections` | status of each channel (no tokens) |
+| PUT | `/api/connections/{channel}` | save channel settings, empty fields keep the old value |
+| DELETE | `/api/connections/{channel}` | remove a channel from the database |
+| GET/POST | `/api/webhooks/{channel}` | webhook endpoints for the platforms |
+| | `/hubs/inbox` | SignalR hub, sends `MessageReceived` |
 
 ## Known limitations
 
-- **Meta messaging windows:** WhatsApp, Messenger and Instagram only allow free-form replies within 24 hours of the user's last message (WhatsApp needs approved templates outside that window).
-- **Meta app in development mode:** only people with a role on the app (admins, testers) can message Messenger/Instagram, and WhatsApp does not deliver real incoming webhooks. Publishing the app and passing App Review removes this.
-- **Viber:** sending requires an approved bot.
-- **One connection per channel:** one bot/page/number per platform.
-- **Text messages:** media messages are recorded with their type, but files are not downloaded or displayed yet.
-- **No user authentication:** the inbox is meant to run locally; the Connections API is restricted to local requests.
-- **Data Protection keys are per machine:** tokens saved on one computer cannot be decrypted on another; they need to be entered again (the app falls back to configuration meanwhile).
+- Meta only allows free replies within 24 hours of the user's last message. After that WhatsApp needs approved templates.
+- The Meta app is still in development mode, so only testers can message Messenger and Instagram, and WhatsApp doesn't send real webhooks.
+- Viber sending needs an approved bot.
+- One connection per channel (one bot, page or number each).
+- Only text is handled for now. Voice messages and images are saved with their type, but the files aren't downloaded.
+- There's no login. The app is meant to run locally, and the connections API is local-only.
+- Data Protection keys are stored per machine, so tokens saved on one computer can't be read on another. You just enter them again, and the app falls back to User Secrets in the meantime.
 
-## Possible improvements
+## What I'd add next
 
-- Meta webhook signature validation (`X-Hub-Signature-256`)
-- Multiple connections per channel (several bots, pages or numbers)
-- Media support (download voice messages and images)
-- User authentication and roles
-- Docker Compose (API + PostgreSQL)
-- Automated tests (unit tests for adapters and `MessageService`)
-- More channels (e.g. Discord)
+- Meta webhook signature check (`X-Hub-Signature-256`)
+- Support for media (voice messages, images)
+- More than one bot or page per channel
+- Fetching contact names for Messenger and Instagram (right now they show as IDs)
+- Login and roles
+- Docker Compose and unit tests
